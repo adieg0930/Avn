@@ -1,0 +1,1960 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviation Forecast Monitoring System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/h5wasm@0.7.8/dist/iife/h5wasm.js"></script>
+  <style>
+    :root {
+      --motif-bg: #c0c0c0;
+      --motif-panel: #d4d0c8;
+      --motif-hi: #ffffff;
+      --motif-lo: #404040;
+      --motif-mid: #808080;
+      --title-navy: #1f3b57;
+      --ok: #38d938;
+      --warn: #f5e642;
+      --out: #f29d38;
+      --bad: #e04848;
+      --na: #9aa0a6;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--motif-bg);
+      color: #000;
+      font-family: "Liberation Sans", "DejaVu Sans", Arial, sans-serif;
+      font-size: 12px;
+      overflow-x: hidden;
+    }
+
+    .window-frame {
+      background: var(--motif-panel);
+      border-top: 2px solid var(--motif-hi);
+      border-left: 2px solid var(--motif-hi);
+      border-right: 2px solid var(--motif-lo);
+      border-bottom: 2px solid var(--motif-lo);
+      box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    .titlebar {
+      background: linear-gradient(90deg, #1b365d, #3b6998);
+      color: #fff;
+      font-weight: bold;
+      font-size: 12px;
+      padding: 3px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+
+    .win-ctl {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      background: var(--motif-panel);
+      color: #000;
+      border-top: 1px solid var(--motif-hi);
+      border-left: 1px solid var(--motif-hi);
+      border-right: 1px solid var(--motif-lo);
+      border-bottom: 1px solid var(--motif-lo);
+      font-weight: bold;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .motif-btn {
+      background: var(--motif-panel);
+      color: #000;
+      border-top: 2px solid var(--motif-hi);
+      border-left: 2px solid var(--motif-hi);
+      border-right: 2px solid var(--motif-lo);
+      border-bottom: 2px solid var(--motif-lo);
+      font-size: 11px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .motif-btn:active, .motif-btn.active {
+      border-top: 2px solid var(--motif-lo);
+      border-left: 2px solid var(--motif-lo);
+      border-right: 2px solid var(--motif-hi);
+      border-bottom: 2px solid var(--motif-hi);
+      background: #b8b4ac;
+    }
+
+    .bevel-in {
+      background: #c8c4bc;
+      border-top: 2px solid var(--motif-mid);
+      border-left: 2px solid var(--motif-mid);
+      border-right: 2px solid var(--motif-hi);
+      border-bottom: 2px solid var(--motif-hi);
+    }
+
+
+    .monitor-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0 3px;
+      font-size: 11px;
+    }
+
+    .monitor-table th {
+      background: var(--motif-panel);
+      color: #000;
+      font-weight: bold;
+      padding: 3px 4px;
+      border-bottom: 1px solid var(--motif-mid);
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .monitor-row {
+      background: #c8c4bc;
+      outline: 1px solid #808080;
+    }
+
+    .monitor-row.selected {
+      background: #dcd8d0;
+      outline: 2px solid #1f3b57;
+    }
+
+    .monitor-row td {
+      padding: 3px 4px;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      gap: 1px;
+      background: #6e7378;
+      padding: 1px;
+      border: 1px solid #404040;
+    }
+
+    .monitor-row.selected {
+      outline: 2px solid #ffff66;
+    }
+
+    .monitor-row td {
+      padding: 3px 4px;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      gap: 1px;
+      background: #2f5f8a;
+      padding: 1px;
+      border: 1px solid #1d3f5e;
+    }
+
+    .seg {
+      display: inline-block;
+      padding: 1px 4px;
+      font-family: "Liberation Mono", "DejaVu Sans Mono", monospace;
+      font-size: 10px;
+      font-weight: bold;
+      color: #000;
+      cursor: default;
+      user-select: none;
+    }
+
+    .c-ok { background: var(--ok); }
+    .c-warn { background: var(--warn); }
+    .c-out { background: var(--out); }
+    .c-bad { background: var(--bad); color: #fff; }
+    .c-na { background: var(--na); color: #111; }
+
+    .grid-scroll { overflow-x: auto; width: 100%; }
+
+    #awipsTooltip {
+      position: fixed;
+      z-index: 90;
+      display: none;
+      max-width: 540px;
+      background: #ffffcc;
+      color: #000000;
+      border: 1px solid #333333;
+      box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.35);
+      padding: 4px 6px;
+      font-family: "Liberation Mono", "DejaVu Sans Mono", monospace;
+      font-size: 10px;
+      line-height: 1.25;
+      white-space: pre-wrap;
+      pointer-events: none;
+    }
+
+    .motif-tab {
+      background: #c0c0c0;
+      color: #000;
+      border-top: 2px solid #ffffff;
+      border-left: 2px solid #ffffff;
+      border-right: 2px solid #404040;
+      padding: 3px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      position: relative;
+      top: 1px;
+    }
+
+    .motif-tab.active {
+      background: #d4d0c8;
+      font-weight: bold;
+      border-bottom: 1px solid #d4d0c8;
+      z-index: 2;
+    }
+
+    .editor-slate {
+      background: #5b7396;
+      color: #ffffff;
+      font-family: "Liberation Mono", "DejaVu Sans Mono", monospace;
+      font-size: 11px;
+      line-height: 1.35;
+      border-top: 2px solid #3a3a3a;
+      border-left: 2px solid #3a3a3a;
+      border-right: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      padding: 6px 8px;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    .radio-diamond {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .diamond-box {
+      width: 9px;
+      height: 9px;
+      transform: rotate(45deg);
+      border: 1px solid #333;
+      background: #e6e6e6;
+      display: inline-block;
+    }
+
+    .radio-diamond.active .diamond-box {
+      background: #ffe600;
+      box-shadow: inset 0 0 0 1px #000;
+    }
+
+    .fcat-badge {
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: bold;
+      border: 1px solid #444;
+    }
+    .fcat-vfr { background: #5a7fa8; color: #fff; }
+    .fcat-mvfr { background: #6b8e8a; color: #fff; }
+    .fcat-ifr { background: #a87b6b; color: #fff; }
+    .fcat-lifr { background: #8a4848; color: #fff; }
+
+    .badge-src {
+      display: inline-block;
+      padding: 1px 5px;
+      font-family: monospace;
+      font-size: 10px;
+      font-weight: bold;
+      border: 1px solid #333;
+    }
+    .src-live { background: #38d938; color: #000; }
+    .src-partial { background: #f5e642; color: #000; }
+    .src-err { background: #e04848; color: #fff; }
+    .src-init { background: #c0c0c0; color: #000; }
+  </style>
+</head>
+<body class="p-2">
+  <div id="awipsTooltip"></div>
+
+  <!-- Main AvnFPS OB8.3.1 Monitor Window -->
+  <div class="window-frame max-w-[1280px] mx-auto">
+    <div class="titlebar">
+      <div class="flex items-center gap-2">
+        <span class="win-ctl">▾</span>
+        <span>Aviation Forecast Monitoring System</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <span class="win-ctl" id="btnRefreshTop" title="Refresh live data">↻</span>
+        <span class="win-ctl">_</span>
+        <span class="win-ctl">□</span>
+        <span class="win-ctl">×</span>
+      </div>
+    </div>
+
+    <!-- Menu Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-2 py-1 border-b border-[#808080] bg-[#d4d0c8]">
+      <div class="flex items-center gap-3 text-[11px]">
+        <span class="relative">
+          <button class="underline cursor-pointer bg-transparent border-0 p-0" id="menuFile">File</button>
+          <div id="fileMenu" class="hidden absolute left-0 top-full mt-1 z-50 w-52 border border-[#404040] bg-[#d4d0c8] shadow-md p-1 text-[12px]">
+            <label class="flex items-center gap-2 px-2 py-2 cursor-pointer"><input type="checkbox" id="chkWriting"> TAF Writing Mode</label>
+            <button class="block w-full text-left px-2 py-2 bg-transparent border-0" id="fileRefresh">Refresh data now</button>
+            <button class="block w-full text-left px-2 py-2 bg-transparent border-0" id="fileClearMine">Clear my TAFs</button>
+          </div>
+        </span>
+        <button class="underline cursor-pointer bg-transparent border-0 p-0" id="menuOptions">Options</button>
+        <button class="underline cursor-pointer bg-transparent border-0 p-0" id="menuHelp">Help</button>
+        <span id="sourceBadge" class="badge-src src-init">INIT</span>
+        <span id="writingBadge" class="hidden font-bold text-[10px] px-1 bg-[#ffd400] text-black border border-[#404040]">WRITING MODE</span>
+        <span id="lastFetchText" class="font-mono text-[10px] text-[#222]">Last fetch: never</span>
+      </div>
+    </div>
+
+    <div class="p-2 space-y-2">
+      <!-- Top Tool Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button class="motif-btn px-3 py-1 font-semibold" id="btnOpenEditor">TAF Editor</button>
+          <button class="motif-btn px-2.5 py-1" id="btnRulesConfig">Rules XML</button>
+          <button class="motif-btn px-2.5 py-1" id="btnClimate">Climate</button>
+          <button class="motif-btn px-2.5 py-1" id="btnPlot">Plot</button>
+          <button class="motif-btn px-2.5 py-1" id="btnBackup">Backup</button>
+          <button class="motif-btn px-2.5 py-1" id="btnRefreshNow">Refresh Now</button>
+        </div>
+        <button class="motif-btn px-4 py-1 font-bold shrink-0" style="background:#38d938;" id="btnQueue">Queue</button>
+      </div>
+
+      <!-- Monitor Grid -->
+      <div class="bevel-in p-1.5 grid-scroll">
+        <table class="monitor-table">
+          <thead>
+            <tr>
+              <th class="text-left pl-2">Site</th>
+              <th>Sel</th>
+              <th>Times</th>
+              <th>Current Observation</th>
+              <th>1-h Persistence</th>
+              <th>ltg</th>
+              <th>rltg</th>
+              <th>ccfp</th>
+              <th>NDFD Grids</th>
+              <th>llws</th>
+              <th>Editor Shortcuts</th>
+            </tr>
+          </thead>
+          <tbody id="monitorBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Error / Diagnostics Strip -->
+      <div id="errorBanner" class="hidden bevel-in px-2 py-1 font-mono text-[10px] bg-[#f8d7da] text-[#5c1111]"></div>
+
+      <!-- Footer Status Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-[#222]">
+        <span id="statusText">Ready. Situational awareness mode (non-operational).</span>
+        <span>Hover cells for AWIPS diff • Click Site or Amd/Rtd/Cor for Editor</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- AvnFPS Editor Modal -->
+  <div id="editorModalBackdrop" class="fixed inset-0 bg-black/55 hidden items-center justify-center p-2 z-40">
+    <div class="window-frame max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="titlebar">
+        <span>AvnFPS Editor</span>
+        <span class="win-ctl" id="editorModalClose">×</span>
+      </div>
+      <div class="p-2 space-y-2 overflow-y-auto flex-1 bg-[#d4d0c8]">
+        <div class="flex items-center gap-3 text-[11px] border-b border-[#808080] pb-1">
+          <span class="underline">File</span>
+          <span class="underline">Options</span>
+          <span class="underline">Edit</span>
+          <span class="underline">Help</span>
+        </div>
+
+        <div class="flex items-end">
+          <button class="motif-tab" id="modeViewer">Viewer</button>
+          <button class="motif-tab active" id="modeEditor">Editor</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button class="motif-btn px-3 py-1" id="btnEdLoad">Load</button>
+          <button class="motif-btn px-3 py-1" id="btnEdQc">QC</button>
+          <button class="motif-btn px-3 py-1" id="btnEdSave">Save</button>
+          <button class="motif-btn px-3 py-1" id="btnEdRestore">Restore</button>
+          <button class="motif-btn px-3 py-1" id="btnEdSend">Send</button>
+          <label class="flex items-center gap-1 text-[11px] ml-2">
+            <input type="checkbox" id="chkInsertHeader" checked />
+            <span>Insert Header</span>
+          </label>
+        </div>
+
+        <div class="flex items-end gap-1 overflow-x-auto" id="editorSiteTabs"></div>
+
+        <div class="bevel-in p-1.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <span class="font-bold">FTUS41</span>
+            <span id="edStationLabel" class="font-bold">KPAH</span>
+            <input id="edIssueTime" type="text" class="bevel-in px-1.5 py-0.5 w-20 font-mono" value="281800" />
+            <span class="radio-diamond active" data-prod="RTN"><span class="diamond-box"></span><span>Rtn</span></span>
+            <span class="radio-diamond" data-prod="AMD"><span class="diamond-box"></span><span>Amd</span></span>
+            <span class="radio-diamond" data-prod="RTD"><span class="diamond-box"></span><span>Rtd</span></span>
+            <span class="radio-diamond" data-prod="COR"><span class="diamond-box"></span><span>Cor</span></span>
+          </div>
+          <button class="motif-btn px-3 py-0.5" id="btnEdClear">Clear</button>
+        </div>
+
+        <textarea id="editorSlate" class="editor-slate w-full h-36 resize-y" spellcheck="false"></textarea>
+
+        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+          <span>Tools:</span>
+          <select id="toolSelect" class="bevel-in px-2 py-0.5 font-mono text-[11px]">
+            <option value="AdjustTimes">AdjustTimes</option>
+            <option value="FormatLines">FormatLines</option>
+            <option value="StripRemarks">StripRemarks</option>
+          </select>
+          <button class="motif-btn px-3 py-0.5" id="btnApplyTool">Apply</button>
+          <span id="edQcStatus" class="font-mono text-[10px] text-[#1f3b57] ml-auto"></span>
+        </div>
+
+        <div class="border-t border-[#808080] pt-2 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+              <span>Site ID:</span>
+              <select id="guidanceSiteSelect" class="bevel-in px-1.5 py-0.5 font-mono"></select>
+            </div>
+            <div class="flex items-center gap-1 text-[10px]">
+              <span>Flight Categories:</span>
+              <span class="fcat-badge fcat-vfr">VFR</span>
+              <span class="fcat-badge fcat-mvfr">MVFR</span>
+              <span class="fcat-badge fcat-ifr">IFR</span>
+              <span class="fcat-badge fcat-lifr">LIFR</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-end gap-1">
+            <button class="motif-tab active" data-gtab="METARS">Metars</button>
+            <button class="motif-tab" data-gtab="ALL_METARS">All Metars</button>
+            <button class="motif-tab" data-gtab="GFS_LAMP">GFS-LAMP</button>
+            <button class="motif-tab" data-gtab="GFS_MOS">GFS-MOS</button>
+            <button class="motif-tab" data-gtab="RRFS_MOS">RRFS-MOS</button>
+            <button class="motif-tab" data-gtab="GRIDS">Grids</button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+            <span id="guidanceMeta">Guidance source: init</span>
+            <span id="guidanceFetchTime">Fetched: --</span>
+          </div>
+
+          <div id="guidanceBox" class="editor-slate h-44 overflow-y-auto">Loading guidance...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OB9.2.X XML Rules Configuration Modal -->
+  <div id="rulesModalBackdrop" class="fixed inset-0 bg-black/55 hidden items-center justify-center p-2 z-50">
+    <div class="window-frame max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="titlebar">
+        <span>AvnFPS OB9.2.X Rules Configuration (XML)</span>
+        <span class="win-ctl" id="rulesModalClose">×</span>
+      </div>
+      <div class="p-2 space-y-2 overflow-y-auto flex-1 bg-[#d4d0c8]">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button class="motif-btn px-3 py-1 font-bold" id="btnApplyRulesXml">Parse &amp; Apply Rules</button>
+            <button class="motif-btn px-3 py-1" id="btnResetRulesXml">Reset OB9.2 Defaults</button>
+          </div>
+          <span id="rulesStatusText" class="font-mono text-[10px] text-[#1f3b57]">OB9.2.X defaults loaded.</span>
+        </div>
+        <textarea id="rulesXmlTextarea" class="editor-slate w-full h-72 resize-y" spellcheck="false"></textarea>
+        <div class="bevel-in p-2 font-mono text-[10px] space-y-1" id="rulesSummaryBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paste Raw METAR/TAF Modal -->
+  <div id="pasteModalBackdrop" class="fixed inset-0 bg-black/55 hidden items-center justify-center p-2 z-50">
+    <div class="window-frame max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="titlebar">
+        <span>Paste Raw METAR / TAF Observations</span>
+        <span class="win-ctl" id="pasteModalClose">×</span>
+      </div>
+      <div class="p-2 space-y-2 overflow-y-auto flex-1 bg-[#d4d0c8]">
+        <div class="text-[11px] font-mono">
+          Paste raw METAR/SPECI and TAF lines for KPAH, KCGI, KEVV, KOWB, KMVN (useful when CORS/proxies block browser fetches).
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button class="motif-btn px-2.5 py-0.5" id="btnLoadObsFile">Load .TXT File</button>
+          <input id="obsFileInput" type="file" accept=".txt,.metar,.taf,text/plain" class="hidden" />
+          <span class="font-mono text-[10px] text-[#333]">Tip: clicking the console URLs opens them in a tab; save/paste or serve via http://localhost.</span>
+        </div>
+        <textarea id="pasteObsTextarea" class="editor-slate w-full h-64 resize-y" spellcheck="false" placeholder="METAR KPAH 281851Z 18010KT 10SM SCT040 12/04 A3012&#10;TAF KPAH 281720Z 2818/2924 19012KT P6SM SCT040"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <button class="motif-btn px-3 py-1 font-bold" id="btnApplyPastedObs">Apply &amp; Evaluate</button>
+          <span id="pasteObsStatus" class="font-mono text-[10px] text-[#1f3b57]"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_SITES = ["KPAH", "KCGI", "KEVV", "KOWB", "KMVN"];
+    const RULES_STORAGE_KEY = "avnfp_ob92_rules_xml_v1";
+    const REPO_DATA_URL = "./data/weather.json";
+    const DEFAULT_RULES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<configuration>
+  <rules>
+    <mtrs>
+      <AirportOpsThresh><type>cat</type><unique>0</unique><args>vsby,cig,remarks</args><defaultValues>1,500,Y</defaultValues></AirportOpsThresh>
+      <CigCatDelta><type>sky</type><unique>1</unique><args>ncat,remarks</args><defaultValues>1,Y</defaultValues></CigCatDelta>
+      <CigMetarThresh><type>sky</type><unique>0</unique><args>cig1,cig2,remarks</args><defaultValues>3100,3100,Y</defaultValues></CigMetarThresh>
+      <CigTafThresh><type>sky</type><unique>0</unique><args>cig1,cig2,remarks</args><defaultValues>3100,3100,Y</defaultValues></CigTafThresh>
+      <DDDelta><type>wind</type><unique>1</unique><args>dd,ff</args><defaultValues>10,30</defaultValues></DDDelta>
+      <FFDelta><type>wind</type><unique>1</unique><args>ff,ff1</args><defaultValues>10,15</defaultValues></FFDelta>
+      <FltCatDelta><type>cat</type><unique>0</unique><args>remarks,strict</args><defaultValues>True,True</defaultValues></FltCatDelta>
+      <FuelAlternate><type>cat</type><unique>0</unique><args>vsby,cig,remarks</args><defaultValues>3,2000,Y</defaultValues></FuelAlternate>
+      <VsbyCatDelta><type>vsby</type><unique>1</unique><args>ncat,remarks</args><defaultValues>1,Y</defaultValues></VsbyCatDelta>
+      <VsbyMetarThresh><type>vsby</type><unique>0</unique><args>vsby1,vsby2,remarks</args><defaultValues>3.0,3.0,Y</defaultValues></VsbyMetarThresh>
+      <VsbyTafThresh><type>vsby</type><unique>0</unique><args>vsby1,vsby2,remarks</args><defaultValues>3.0,3.0,Y</defaultValues></VsbyTafThresh>
+      <WxMetar><type>wx</type><unique>0</unique><args>wx</args><defaultValues>TS</defaultValues></WxMetar>
+      <WxMetarDelta><type>wx</type><unique>0</unique><args>wx</args><defaultValues>FZRA;FZDZ;PL</defaultValues></WxMetarDelta>
+      <WxTafDelta><type>wx</type><unique>0</unique><args>wx</args><defaultValues>FZRA;FZDZ;PL</defaultValues></WxTafDelta>
+      <WxVsbyDelta><type>wx</type><unique>0</unique><args>vsby,wx,remarks</args><defaultValues>3.0,DZ,Y</defaultValues></WxVsbyDelta>
+    </mtrs>
+    <ltg><TSObsDelta><type>wx</type><unique>1</unique><args>num</args><defaultValues>3</defaultValues></TSObsDelta></ltg>
+    <rltg>
+      <TSInTaf><type>wx</type><unique>1</unique><args>prob</args><defaultValues>20</defaultValues></TSInTaf>
+      <TSNotInTaf><type>wx</type><unique>1</unique><args>prob</args><defaultValues>40</defaultValues></TSNotInTaf>
+    </rltg>
+    <ccfp>
+      <TSNotInTaf><type>wx</type><unique>1</unique><args>conf,cvrg</args><defaultValues>1,2</defaultValues></TSNotInTaf>
+      <CBNotInTaf><type>wx</type><unique>1</unique><args>conf,cvrg</args><defaultValues>3,3</defaultValues></CBNotInTaf>
+    </ccfp>
+    <grids>
+      <DDDelta><type>wind</type><unique>1</unique><args>dd,ff</args><defaultValues>3,12</defaultValues></DDDelta>
+      <FFDelta><type>wind</type><unique>1</unique><args>ff,ff1</args><defaultValues>10,15</defaultValues></FFDelta>
+      <CigCatDelta><type>sky</type><unique>1</unique><args>ncat</args><defaultValues>1</defaultValues></CigCatDelta>
+      <SkyMismatch><type>sky</type><unique>1</unique><args>ncat</args><defaultValues>1</defaultValues></SkyMismatch>
+      <VsbyCatDelta><type>vsby</type><unique>1</unique><args>ncat</args><defaultValues>1</defaultValues></VsbyCatDelta>
+      <WxTafDelta><type>wx</type><unique>0</unique><args>wx</args><defaultValues>FZRA;FZDZ;PL</defaultValues></WxTafDelta>
+      <WxGridsDelta><type>wx</type><unique>0</unique><args>wx</args><defaultValues>FZRA;FZDZ;PL</defaultValues></WxGridsDelta>
+    </grids>
+    <llws><WSinRadar><type>wx</type><unique>1</unique><args>value</args><defaultValues>0.2</defaultValues></WSinRadar></llws>
+  </rules>
+</configuration>`;
+
+    const CAT_RANK = { LIFR: 0, IFR: 1, MVFR: 2, VFR: 3 };
+
+    function parseRulesXml(xmlText) {
+      const normalized = String(xmlText || "").replace(
+        /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g,
+        "&amp;"
+      );
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(normalized, "application/xml");
+      const errNode = doc.querySelector("parsererror");
+      if (errNode) {
+        const detail = (errNode.textContent || "").replace(/\s+/g, " ").trim();
+        throw new Error(`XML parse error in rules configuration${detail ? `: ${detail.slice(0, 140)}` : "."}`);
+      }
+      const rules = { mtrs: {}, ltg: {}, rltg: {}, ccfp: {}, grids: {}, llws: {} };
+      for (const sec of Object.keys(rules)) {
+        const secEl = doc.querySelector(`configuration > rules > ${sec}`);
+        if (!secEl) continue;
+        for (const ruleEl of Array.from(secEl.children)) {
+          const name = ruleEl.tagName;
+          const args = (ruleEl.querySelector("args")?.textContent || "").split(",").map(s => s.trim()).filter(Boolean);
+          const vals = (ruleEl.querySelector("defaultValues")?.textContent || "").split(",").map(s => s.trim());
+          const params = {};
+          args.forEach((arg, i) => { params[arg] = vals[i] ?? ""; });
+          rules[sec][name] = { type: (ruleEl.querySelector("type")?.textContent || "").trim(), args, vals, params };
+        }
+      }
+      return rules;
+    }
+
+    function safeParseRulesXml(xmlText, fallbackXml = DEFAULT_RULES_XML) {
+      try {
+        return { rules: parseRulesXml(xmlText), error: null };
+      } catch (err) {
+        try {
+          return { rules: parseRulesXml(fallbackXml), error: err };
+        } catch (_) {
+          return {
+            rules: { mtrs: {}, ltg: {}, rltg: {}, ccfp: {}, grids: {}, llws: {} },
+            error: err
+          };
+        }
+      }
+    }
+
+    const initialRules = safeParseRulesXml(DEFAULT_RULES_XML);
+
+    const state = {
+      sites: [...DEFAULT_SITES],
+      selectedSite: "KPAH",
+      checked: new Set(["KPAH", "KCGI", "KEVV", "KMVN"]),
+      records: {},
+      guidanceCache: {},
+      queued: [],
+      rulesXml: DEFAULT_RULES_XML,
+      rulesConfig: initialRules.rules,
+      dataSource: "INIT",
+      lastFetchUtc: null,
+      lastErrors: initialRules.error ? [initialRules.error.message] : [],
+      loading: false,
+      editor: { site: "KPAH", mode: "Editor", prodType: "RTN", guidanceTab: "METARS" }
+    };
+
+    function loadRulesXmlSetting() {
+      try {
+        const saved = localStorage.getItem(RULES_STORAGE_KEY);
+        if (saved && saved.trim()) {
+          const { rules, error } = safeParseRulesXml(saved, DEFAULT_RULES_XML);
+          state.rulesXml = error ? DEFAULT_RULES_XML : saved;
+          state.rulesConfig = rules;
+          if (error) {
+            state.lastErrors.push(`Saved XML invalid, fell back to defaults: ${error.message}`);
+          }
+          return;
+        }
+      } catch (_) {}
+      state.rulesConfig = safeParseRulesXml(DEFAULT_RULES_XML).rules;
+    }
+
+    function saveRulesXmlSetting(xmlText) {
+      const parsed = parseRulesXml(xmlText);
+      state.rulesXml = xmlText;
+      state.rulesConfig = parsed;
+      try { localStorage.setItem(RULES_STORAGE_KEY, xmlText); } catch (_) {}
+      recalculateAllEvaluations();
+      render();
+    }
+
+    function setStatus(msg) {
+      document.getElementById("statusText").textContent = msg;
+    }
+
+    function formatTafLines(rawTaf) {
+      if (!rawTaf) return "";
+      const cleaned = rawTaf.replace(/\s+/g, " ").trim();
+      return cleaned
+        .replace(/\s+(FM\d{6}|TEMPO\b|BECMG\b|PROB\d{2}\b)/g, "\n  $1")
+        .replace(/=\s*$/, "=");
+    }
+
+    function formatMetarListLines(rawList) {
+      if (!Array.isArray(rawList) || rawList.length === 0) return "No METAR observations available.";
+      return rawList
+        .slice(0, 12)
+        .map(m => String(m || "").trim().replace(/\s+RMK\b/, "\n    RMK"))
+        .join("\n");
+    }
+
+    function parseWind(text) {
+      if (!text) return null;
+      const m = text.match(/\b(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?KT\b/);
+      if (!m) return null;
+      return {
+        dir: m[1] === "VRB" ? null : parseInt(m[1], 10),
+        spd: parseInt(m[2], 10),
+        gst: m[3] ? parseInt(m[3], 10) : null
+      };
+    }
+
+    function parseVis(text) {
+      if (!text) return null;
+      if (/\bP6SM\b/.test(text)) return 6.5;
+      const frac = text.match(/\b(\d+)\s+(\d+)\/(\d+)SM\b/);
+      if (frac) return parseInt(frac[1], 10) + parseInt(frac[2], 10) / parseInt(frac[3], 10);
+      const sfrac = text.match(/\b(\d+)\/(\d+)SM\b/);
+      if (sfrac) return parseInt(sfrac[1], 10) / parseInt(sfrac[2], 10);
+      const whole = text.match(/\b(\d+)SM\b/);
+      if (whole) return Math.min(parseFloat(whole[1]), 6.5); // >6SM equals P6SM
+      return null;
+    }
+
+    function parseSkyCeiling(text) {
+      if (!text) return null;
+      if (/\b(SKC|CLR|CAVOK|NSC|NCD)\b/.test(text)) return 99999;
+      const matches = [...text.matchAll(/\b(BKN|OVC|VV)(\d{3})\b/g)];
+      if (!matches.length) return /\b(FEW|SCT)\d{3}\b/.test(text) ? 99999 : null;
+      return Math.min(...matches.map(m => parseInt(m[2], 10) * 100));
+    }
+
+    function flightCategory(vis, cig) {
+      if (vis === null && cig === null) return "N/A";
+      const v = vis ?? 99;
+      const c = cig ?? 99999;
+      if (v < 1 || c < 500) return "LIFR";
+      if (v < 3 || c < 1000) return "IFR";
+      if (v <= 5 || c <= 3000) return "MVFR";
+      return "VFR";
+    }
+
+    function parseMetar(raw) {
+      if (!raw) return null;
+      const wind = parseWind(raw);
+      const vis = parseVis(raw);
+      const ceiling = parseSkyCeiling(raw);
+      const hasTs = /\bTS\b/.test(raw);
+      const text = raw.split(" RMK")[0];
+      const wxTokens = [...raw.matchAll(/\b(?:[-+]|VC)?(?:FZRA|FZDZ|PL|TSRA|SHRA|DZ|RA|SN|FG|BR|HZ|GR|GS|SQ)\b/g)].map(m => m[0]);
+      return { wind, vis, ceiling, hasTs, wxTokens, text, cat: flightCategory(vis, ceiling) };
+    }
+
+    function tafTimeMs(day, hour, min, ref) {
+      const r = new Date(ref);
+      const opts = [-1, 0, 1].map(k => Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + k, day, hour, min));
+      return opts.sort((x, y) => Math.abs(x - ref) - Math.abs(y - ref))[0];
+    }
+
+    // Prevailing forecast at a given time: base, then FM (replaces) and finished BECMG (amends)
+    function prevailingTaf(rawTaf, atMs) {
+      const parts = rawTaf.split(/\s+(?=FM\d{6}|TEMPO\b|BECMG\b|PROB\d{2}\b)/);
+      let cur = { text: parts[0], wind: parseWind(parts[0]), vis: parseVis(parts[0]), ceiling: parseSkyCeiling(parts[0]) };
+      for (const p of parts.slice(1)) {
+        const fm = p.match(/^FM(\d{2})(\d{2})(\d{2})/);
+        const bc = p.match(/^BECMG\s+\d{4}\/(\d{2})(\d{2})/);
+        const m = fm || bc;
+        if (!m || tafTimeMs(+m[1], +m[2], fm ? +m[3] : 0, atMs) > atMs) continue;
+        const next = { text: p, wind: parseWind(p), vis: parseVis(p), ceiling: parseSkyCeiling(p) };
+        if (fm) { cur = next; continue; }
+        next.text = cur.text + " " + p;
+        for (const k in next) if (next[k] !== null) cur[k] = next[k];
+      }
+      return cur;
+    }
+
+    function selectActiveTafPeriod(rawTaf, atMs = Date.now()) {
+      if (!rawTaf) return null;
+      const { text: base, wind, vis, ceiling } = prevailingTaf(rawTaf, atMs);
+      // TEMPO groups valid at this time
+      let tempo = null, tempoText = "";
+      for (const p of rawTaf.split(/\s+(?=FM\d{6}|TEMPO\b|BECMG\b|PROB\d{2}\b)/)) {
+        const m = p.match(/^TEMPO\s+(\d{2})(\d{2})\/(\d{2})(\d{2})/);
+        if (!m || tafTimeMs(+m[1], +m[2], 0, atMs) > atMs || tafTimeMs(+m[3], +m[4], 0, atMs) <= atMs) continue;
+        tempo = { vis: parseVis(p), ceiling: parseSkyCeiling(p) };
+        tempoText = p;
+      }
+      return { wind, vis, ceiling, tempo, text: base, tempoText, cat: flightCategory(vis, ceiling) };
+    }
+
+    function splitWxList(val) {
+      return String(val || "").split(/[;,]/).map(s => s.trim().toUpperCase()).filter(Boolean);
+    }
+
+    // >>> EDIT LIMITS HERE: NWS CAC thresholds A-E per airport as [ceiling ft, visibility SM]
+    // https://www.weather.gov/media/aviation/CAC_Thresholds_TAF_Sites.pdf (effective 26 Nov 2026)
+    const cac = b => [[200, 0.5], b, [1000, 3], [3000, 5], [2000, 3]];
+    const CAC = {
+      KPAH: cac([600, 2]), KCGI: cac([700, 2]), KEVV: cac([800, 2]),
+      KMVN: cac([600, 2]), KOWB: cac([800, 2.25])
+    };
+    const LIMITS = { fuelVis: 3, fuelCig: 2000 };
+    // <<<
+
+    // Rules follow the default AvnFPS mtrs.cfg
+    function evaluateTolerance(pm, ap) {
+      const na = { cat: "c-na", tpe: "c-na", vis: "c-na", wnd: "c-na", wx: "c-na", cig: "c-na",
+        persistVis: "c-na", persistWnd: "c-na", persistWx: "c-na", persistCig: "c-na",
+        ltg: "c-na", rtfg: "c-na", ccfp: "c-na",
+        gridVis: "c-na", gridWnd: "c-na", gridWx: "c-na", gridSky: "c-na", llws: "c-na" };
+      if (!pm || !ap) return { ...na, reasons: [!pm && !ap ? "Missing METAR and TAF." : !pm ? "Missing METAR." : "Missing TAF."] };
+
+      const reasons = [];
+      const RANK = ["c-ok", "c-warn", "c-out", "c-bad"];
+      const cat = (v, limits) => limits.filter(t => t <= v).length;
+      const site = (pm.text.match(/\b(K[A-Z]{3})\b/) || [])[1];
+      const thr = CAC[site] || CAC.KPAH;
+      const limitsOf = i => [...new Set(thr.map(t => t[i]))].sort((x, y) => x - y);
+
+      // Categories between the observation and the prevailing-to-TEMPO range
+      function catCheck(label, obs, prev, occ, limits) {
+        if (obs === null || prev === null) return "c-na";
+        const o = cat(obs, limits);
+        const range = [prev, occ ?? prev].map(v => cat(v, limits));
+        const d = Math.max(Math.min(...range) - o, o - Math.max(...range), 0);
+        if (d) reasons.push(`${label} differs by ${d} categor${d > 1 ? "ies" : "y"}`);
+        return RANK[Math.min(d, 3)];
+      }
+      const visCls = catCheck("Visibility", pm.vis, ap.vis, ap.tempo?.vis, limitsOf(1));
+      const cigCls = catCheck("Ceiling", pm.ceiling, ap.ceiling, ap.tempo?.ceiling, limitsOf(0));
+
+      // cat: how many A-E thresholds the conditions are below (ceiling OR visibility)
+      const below = (c, v) => thr.filter(([tc, tv]) => (c !== null && c < tc) || (v !== null && v < tv)).length;
+      let catCls = "c-na";
+      if ((pm.vis !== null || pm.ceiling !== null) && (ap.vis !== null || ap.ceiling !== null)) {
+        const o = below(pm.ceiling, pm.vis);
+        const prev = below(ap.ceiling, ap.vis);
+        const occ = ap.tempo ? below(ap.tempo.ceiling ?? ap.ceiling, ap.tempo.vis ?? ap.vis) : prev;
+        const d = Math.max(Math.min(prev, occ) - o, o - Math.max(prev, occ), 0);
+        if (d) reasons.push(`CAC: ${d} threshold${d > 1 ? "s" : ""} differ at ${site}`);
+        catCls = RANK[Math.min(d, 3)];
+      }
+
+      let wndCls = "c-na";
+      if (pm.wind && ap.wind) {
+        wndCls = "c-ok";
+        const m = Math.max(pm.wind.spd, pm.wind.gst || 0), t = Math.max(ap.wind.spd, ap.wind.gst || 0);
+        const dir = (pm.wind.dir !== null && ap.wind.dir !== null && pm.wind.spd > 0)
+          ? Math.abs(((pm.wind.dir - ap.wind.dir + 540) % 360) - 180) : 0;
+        const windier = pm.wind.spd >= ap.wind.spd ? pm.wind.spd : ap.wind.spd;
+        if ((dir >= 30 && windier >= 12) || (Math.abs(m - t) >= 10 && Math.max(m, t) >= 12)) {
+          wndCls = "c-warn";
+          reasons.push("Wind differs");
+        }
+      }
+
+      const ts = x => /(^|\s)[-+]?(VC)?TS/.test(x);
+      const fz = x => /(^|\s)[-+]?(FZRA|FZDZ|PL)/.test(x);
+      const obs = pm.text, fcst = ap.text + " " + ap.tempoText;
+      let wxCls = "c-ok";
+      if ((ts(obs) && !ts(fcst)) || (fz(obs) && !fz(fcst))) {
+        wxCls = "c-out";
+        reasons.push("TS or freezing precip observed, not in TAF");
+      } else if ((ts(ap.text) && !ts(obs)) || (fz(ap.text) && !fz(obs))) {
+        wxCls = "c-warn";
+        reasons.push("TS or freezing precip in TAF, not observed");
+      }
+
+      // Fuel alternate: flag only when one side is below limits and the other is not
+      const low = (v, c) => (v !== null && v < LIMITS.fuelVis) || (c !== null && c < LIMITS.fuelCig);
+      const obsLow = low(pm.vis, pm.ceiling);
+      const fcstLow = low(ap.vis, ap.ceiling) || (!!ap.tempo && low(ap.tempo.vis, ap.tempo.ceiling));
+      let fuelCls = "c-ok";
+      if (obsLow !== fcstLow) {
+        fuelCls = "c-warn";
+        reasons.push(`Fuel alternate: only the ${obsLow ? "METAR" : "TAF"} is below limits`);
+      }
+
+      const all = [visCls, cigCls, wndCls, wxCls, fuelCls, catCls];
+      const tpe = visCls === "c-na" && cigCls === "c-na" ? "c-na"
+        : RANK[Math.max(...all.map(c => RANK.indexOf(c)))];
+      if (!reasons.length) reasons.push("OBS vs TAF within limits.");
+      return { ...na, tpe, vis: visCls, wnd: wndCls, wx: wxCls, cig: cigCls, cat: catCls,
+        llws: "c-na", reasons };
+    }
+
+    function evaluateSite(pm, rawTaf) {
+      const ev = evaluateTolerance(pm, selectActiveTafPeriod(rawTaf));
+      const later = evaluateTolerance(pm, selectActiveTafPeriod(rawTaf, Date.now() + 3600000));
+      ev.persistVis = later.vis;
+      ev.persistWnd = later.wnd;
+      ev.persistWx = later.wx;
+      ev.persistCig = later.cig;
+      ev.persistCat = later.cat;
+      return ev;
+    }
+
+    function recalculateAllEvaluations() {
+      for (const site of state.sites) {
+        const rec = state.records[site];
+        if (!rec) continue;
+        rec.parsedMetar = parseMetar(rec.rawMetar || "");
+        rec.activePeriod = selectActiveTafPeriod(rec.rawTaf || "");
+        rec.eval = evaluateSite(rec.parsedMetar, rec.rawTaf || "");
+      }
+    }
+
+    async function fetchText(url) {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      return await res.text();
+    }
+
+    // RRFS/REFS MOS from wxvol09.github.io (only these stations are published for now)
+    const RRFS_SITES = ["KPAH"];
+    async function fetchRrfs(site) {
+      const fetchedUtc = new Date().toISOString().replace("T", " ").slice(0, 19) + "Z";
+      if (!RRFS_SITES.includes(site)) return { fetchedUtc, text: `RRFS MOS is only available for ${RRFS_SITES.join(", ")} right now.` };
+      try {
+        const data = JSON.parse(await fetchText(`https://wxvol09.github.io/RRFS-MOS/data/stations/${site}.json`));
+        const thunder = r => { const n = parseInt(r?.t06, 10); return Number.isFinite(n) ? n : null; };
+        const rows = (data.columns || []).map((r, i, all) => {
+          const gust = r.ext?.gust_kt;
+          return {
+            ftime: r.valid_utc, runtime: data.cycle_utc,
+            wdr: r.wdr == null ? null : r.wdr * 10,   // published in tens of degrees
+            wsp: r.wsp_kt, cig: r.cig, vis: r.vis, cld: r.cld, obv: r.obv, typ: r.typ, p06: r.p06,
+            lp1: thunder(r) ?? thunder(all[i + 1]),
+            gst: gust >= 15 && gust >= r.wsp_kt + 10 ? Math.round(gust) : null
+          };
+        });
+        const age = Math.floor((Date.now() - Date.parse(data.cycle_utc)) / 3600000);
+        const warn = age > 12 ? `*** OLD RUN: ${age} hours old ***\n` : "";
+        const run = String(data.cycle_utc).slice(0, 16).replace("T", " ");
+        return { fetchedUtc, text: `${warn}Model run: ${run}Z\n${mosToTaf("RRFS", site, rows)}` };
+      } catch (err) {
+        return { fetchedUtc, text: `RRFS fetch error for ${site}: ${err.message || err}` };
+      }
+    }
+
+    // Turn LAMP/MOS rows into TAF-style lines
+    function mosToTaf(model, site, rows, nowMs = Date.now()) {
+      const z = n => String(n).padStart(2, "0");
+      const num = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v))) ? null : Number(v);
+      const ms = s => { s = String(s || "").replace(" ", "T"); return Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + "Z"); };
+      const dd = t => z(new Date(t).getUTCDate()), hh = t => z(new Date(t).getUTCHours());
+      // MOS gives categories, so each is written as a typical TAF value
+      const VIS = { 1: [0.25, "1/4SM"], 2: [0.75, "3/4SM"], 3: [1.5, "1 1/2SM"], 4: [2, "2SM"], 5: [4, "4SM"], 6: [6, "6SM"], 7: [6.5, "P6SM"] };
+      const CIG = { 1: 100, 2: 300, 3: 700, 4: 1500, 5: 2500, 6: 5000, 7: 9000 };
+
+      // end with the current TAF cycle (00/06/12/18Z + 24 h; a new one takes over about 1 h early)
+      const full = Math.floor((nowMs + 3600000) / 21600000) * 21600000 + 24 * 3600000;
+      const list = rows.map(r => ({ r, t: ms(r.ftime) }))
+        .filter(x => Number.isFinite(x.t) && x.t > nowMs - 3600000)
+        .sort((a, b) => a.t - b.t)
+        .filter(x => x.t < full);
+      if (!list.length) return `No current ${model} guidance for ${site}.`;
+
+      const hours = list.map(({ r, t }, i) => {
+        const dir = num(r.wdr), spd = num(r.wsp), gst = num(r.gst);
+        const cld = String(r.cld || "").trim().toUpperCase();
+        const [vis, visText] = VIS[num(r.vis)] || [null, "////SM"];
+        const cig = CIG[num(r.cig)] ?? (num(r.cig) === 8 ? 99999 : null);
+
+        let sky = "////";
+        if (CIG[num(r.cig)]) sky = `${cld === "BK" ? "BKN" : "OVC"}${String(cig / 100).padStart(3, "0")}`;
+        else if (num(r.cig) === 8) sky = { CL: "SKC", FW: "FEW050", SC: "SCT050", BK: "BKN200", OV: "BKN200" }[cld] || "SKC";
+
+        // precip: LAMP yes/no flag, or MOS 6-h probability of 50% or more
+        // (p06 is only on every other MOS row, so borrow the next one for the rows between)
+        const p06 = model !== "LAMP" ? num(r.p06) ?? num(list[i + 1]?.r.p06) : null;
+        const wet = String(r.pco || "").trim().toUpperCase() === "Y" || p06 >= 50;
+        const type = { R: "RA", S: "SN", Z: "FZRA" }[String(r.typ || "").trim().toUpperCase()] || "RA";
+        const wx = [];
+        if (num(r.lp1) >= 40) wx.push(wet ? "TSRA" : "VCTS");
+        else if (wet) wx.push(type);
+        const obv = String(r.obv || "").trim().toUpperCase();
+        if (vis !== null && vis <= 6 && ["BR", "FG", "HZ"].includes(obv)) wx.push(obv);
+
+        let wind = "/////KT";
+        if (spd === 0) wind = "00000KT";
+        else if (spd !== null && dir !== null) {
+          wind = `${z(dir % 360 || 360).padStart(3, "0")}${z(spd)}${gst !== null && gst > spd ? "G" + z(gst) : ""}KT`;
+        }
+        const limits = CAC[site] || CAC.KPAH;
+        const below = limits.filter(([c, v]) => (cig !== null && cig < c) || (vis !== null && vis < v)).length;
+        return { t, dir, spd: spd ?? 0, gusty: wind.includes("G"), below, wx: wx.join(" "),
+          text: [wind, visText, ...wx, sky].join(" ") };
+      });
+
+      // New line only for a change in category, weather or wind
+      const changed = (a, b) => {
+        const turn = (a.dir !== null && b.dir !== null) ? Math.abs(((a.dir - b.dir + 540) % 360) - 180) : 0;
+        return a.below !== b.below || a.wx !== b.wx || a.gusty !== b.gusty
+          || (turn > 30 && Math.max(a.spd, b.spd) >= 7)   // ignore light, wandering winds
+          || (Math.abs(a.spd - b.spd) >= 10 && Math.max(a.spd, b.spd) >= 12);
+      };
+
+      const run = ms(list[0].r.runtime) || nowMs;
+      // run to the end of the cycle if the guidance reaches that far (rows may be 3 h apart)
+      const end = rows.some(r => ms(r.ftime) >= full) ? full : hours[hours.length - 1].t + 3600000;
+      // TAF periods write an ending midnight as hour 24 of the day before
+      const endText = hh(end) === "00" ? dd(end - 3600000) + "24" : dd(end) + hh(end);
+      let cur = hours[0];
+      const lines = [`TAF ${site} ${dd(run)}${hh(run)}${z(new Date(run).getUTCMinutes())}Z ${dd(cur.t)}${hh(cur.t)}/${endText} ${cur.text}`];
+      for (const h of hours.slice(1)) {
+        if (!changed(cur, h)) continue;
+        lines.push(`  FM${dd(h.t)}${hh(h.t)}00 ${h.text}`);
+        cur = h;
+      }
+      return `${model} GUIDANCE in TAF format\n` + lines.join("\n");
+    }
+
+    async function fetchGuidance(site, model) {
+      const key = `${site}:${model}`;
+      const fetchedUtc = new Date().toISOString().replace("T", " ").slice(0, 19) + "Z";
+      const mosUrl = `https://mesonet.agron.iastate.edu/api/1/mos.json?station=${encodeURIComponent(site)}&model=${model === "LAMP" ? "LAV" : encodeURIComponent(model)}`;
+
+      try {
+        const raw = await fetchText(mosUrl);
+        let text = "";
+        try {
+          const parsed = JSON.parse(raw);
+          const rows = Array.isArray(parsed.data) ? parsed.data : [];
+          if (!rows.length) {
+            text = `No ${model} MOS records returned for ${site}.`;
+          } else {
+            text = mosToTaf(model, site, rows);
+          }
+        } catch (_) {
+          text = raw.trim() || `Empty ${model} guidance response for ${site}.`;
+        }
+        state.guidanceCache[key] = { ok: true, text, fetchedUtc };
+      } catch (err) {
+        state.guidanceCache[key] = {
+          ok: false,
+          text: `${model} fetch error for ${site}: ${err.message || err}`,
+          fetchedUtc
+        };
+      }
+      return state.guidanceCache[key];
+    }
+
+    // Live METARs and TAFs from Iowa Environmental Mesonet; the repo snapshot is the backup
+    const IEM = "https://mesonet.agron.iastate.edu/cgi-bin";
+
+    function reportMs(text, now) {
+      const m = String(text || "").match(/\b(\d{2})(\d{2})(\d{2})Z\b/);
+      return m ? tafTimeMs(+m[1], +m[2], +m[3], now) : 0;
+    }
+    function tafEndMs(text, now) {
+      const m = String(text || "").match(/\b\d{4}\/(\d{2})(\d{2})\b/);
+      return m ? tafTimeMs(+m[1], +m[2], 0, now) : 0;
+    }
+
+    async function fetchLiveMetars(sites, now) {
+      const stations = sites.map(s => `station=${s.slice(1)}`).join("&");
+      const iso = t => new Date(t).toISOString().slice(0, 19) + "Z";
+      const url = `${IEM}/request/asos.py?${stations}&data=metar&report_type=3&report_type=4&tz=UTC&format=onlycomma&sts=${iso(now - 12 * 3600000)}&ets=${iso(now + 3600000)}`;
+      const out = {};
+      for (const line of (await fetchText(url)).split(/\r?\n/)) {
+        const m = line.match(/^[^,]+,[^,]+,(?:(?:METAR|SPECI)\s+)?(K[A-Z]{3}\s+\d{6}Z.*)$/);
+        if (!m) continue;
+        const site = m[1].slice(0, 4);
+        (out[site] = out[site] || []).push(m[1].trim());
+      }
+      for (const list of Object.values(out)) list.sort((a, b) => reportMs(b, now) - reportMs(a, now));
+      return out;
+    }
+
+    async function fetchLiveTaf(site) {
+      const text = await fetchText(`${IEM}/afos/retrieve.py?pil=TAF${site.slice(1)}&fmt=text&limit=1`);
+      const m = text.match(new RegExp(`\\b${site}\\s+\\d{6}Z[^=\\x03]*`));
+      return m ? formatTafLines(m[0]) : "";
+    }
+
+    // ===== TAF Writing Mode: your TAFs stay on this page only; nothing is transmitted =====
+    const WRITING_KEY = "avnfps.writing";
+    const writing = { on: false, sent: {}, drafts: {} };
+    try { Object.assign(writing, JSON.parse(localStorage.getItem(WRITING_KEY) || "{}")); } catch (_) { /* storage unavailable */ }
+    function storeWriting() {
+      try { localStorage.setItem(WRITING_KEY, JSON.stringify(writing)); return true; } catch (_) { return false; }
+    }
+
+    // put the sent TAF (writing mode on) or the real one (off) on each site
+    function applyWriting() {
+      const now = Date.now();
+      for (const site of state.sites) {
+        const rec = state.records[site];
+        if (!rec || rec.rawTaf === undefined) continue;
+        if (rec.liveTaf === undefined) { rec.liveTaf = rec.rawTaf; rec.liveTafTime = rec.tafTime; }
+        const mine = writing.on ? writing.sent[site] : "";
+        const expired = mine && tafEndMs(mine, now) < now;
+        rec.local = !!mine && !expired;
+        const taf = rec.local ? mine : rec.liveTaf;
+        rec.tafTime = rec.local ? "LOCAL" : rec.liveTafTime;
+        if (taf === rec.rawTaf) continue;
+        rec.rawTaf = taf;
+        rec.activePeriod = selectActiveTafPeriod(taf);
+        rec.eval = evaluateSite(rec.parsedMetar, taf);
+      }
+      document.getElementById("writingBadge").classList.toggle("hidden", !writing.on);
+      document.getElementById("chkWriting").checked = writing.on;
+    }
+
+    function keepDraft() {
+      if (!writing.on) return;
+      writing.drafts[state.editor.site] = document.getElementById("editorSlate").value;
+      storeWriting();
+    }
+
+    function editorText(site) {
+      const rec = state.records[site] || {};
+      if (writing.on) return writing.drafts[site] || writing.sent[site] || rec.rawTaf || "";
+      return rec.draftTaf || rec.rawTaf || "";
+    }
+
+    function sendLocalTaf() {
+      const site = state.editor.site, status = document.getElementById("edQcStatus");
+      const text = document.getElementById("editorSlate").value.trim();
+      const end = tafEndMs(text, Date.now());
+      if (!new RegExp(`\\b${site}\\b`).test(text) || !end) { status.textContent = `Not sent: needs ${site} and a valid period like 2900/2924.`; return; }
+      if (end < Date.now()) { status.textContent = "Not sent: that valid period has already ended."; return; }
+      writing.sent[site] = writing.drafts[site] = text;
+      const stored = storeWriting();
+      render();
+      status.textContent = `Sent to this page only (not transmitted).${stored ? "" : " This browser will not keep it after a reload."}`;
+    }
+
+    async function refreshAllData() {
+      state.loading = true;
+      setStatus("Fetching METAR/TAF data...");
+      const now = Date.now();
+      const [snapR, metarR, ...tafR] = await Promise.allSettled([
+        fetch(REPO_DATA_URL, { cache: "no-store" }).then(r => r.ok ? r.json() : null),
+        fetchLiveMetars(state.sites, now),
+        ...state.sites.map(fetchLiveTaf)
+      ]);
+      const snap = (snapR.status === "fulfilled" && snapR.value && snapR.value.sites) || {};
+      const live = metarR.status === "fulfilled" ? metarR.value : {};
+      const hhmm = t => t ? new Date(t).toISOString().slice(11, 16) : "--:--";
+      let liveCount = 0;
+      const problems = [];
+
+      state.sites.forEach((site, i) => {
+        const old = snap[site] || {};
+        const liveTaf = tafR[i].status === "fulfilled" ? tafR[i].value : "";
+        // use whichever copy is newer
+        const liveWins = reportMs(live[site]?.[0], now) > 0 && reportMs(live[site]?.[0], now) >= reportMs(old.metars?.[0], now);
+        const metars = liveWins ? live[site] : (old.metars || []);
+        const tafLive = !!liveTaf && reportMs(liveTaf, now) >= reportMs(old.taf, now);
+        const taf = tafLive ? liveTaf : (old.taf || "");
+        if (liveWins && tafLive) liveCount++;
+
+        const rawMetar = metars[0] || "";
+        const obsTime = reportMs(rawMetar, now);
+        // never grade an old observation or an expired TAF
+        const obsOk = obsTime && now - obsTime <= 90 * 60000;
+        const tafOk = taf && !(tafEndMs(taf, now) && tafEndMs(taf, now) < now);
+        if (!obsOk) problems.push(`${site} METAR missing or old`);
+        if (!tafOk) problems.push(`${site} TAF missing or expired`);
+
+        const prev = state.records[site] || {};
+        const parsedMetar = obsOk ? parseMetar(rawMetar) : null;
+        const goodTaf = tafOk ? taf : "";
+        state.records[site] = {
+          site,
+          tafTime: hhmm(reportMs(taf, now)),
+          mtrTime: hhmm(obsTime),
+          rawMetar,
+          metarHistory: metars,
+          rawTaf: goodTaf,
+          draftTaf: prev.draftTaf && prev.draftTaf !== prev.rawTaf ? prev.draftTaf : goodTaf,
+          parsedMetar,
+          activePeriod: selectActiveTafPeriod(goodTaf),
+          eval: evaluateSite(parsedMetar, goodTaf)
+        };
+      });
+
+      state.dataSource = liveCount === state.sites.length ? "LIVE" : liveCount ? "PARTIAL" : Object.keys(snap).length ? "REPO" : "ERR";
+      state.lastFetchUtc = new Date(now).toISOString().replace("T", " ").slice(0, 19) + "Z";
+      state.loading = false;
+      render();
+      const failed = [metarR, ...tafR].find(r => r.status === "rejected");
+      setStatus([
+        `Live for ${liveCount} of ${state.sites.length} sites.`,
+        liveCount < state.sites.length ? `Others use the repo snapshot (${snapR.value?.fetchedUtc || "unavailable"}).` : "",
+        failed ? `Live fetch error: ${failed.reason?.message || failed.reason}` : "",
+        problems.join("; ")
+      ].filter(Boolean).join(" "));
+      await refreshGuidanceForSite(state.editor.site);
+    }
+
+    function buildTooltipText(site, colKey) {
+      const rec = state.records[site];
+      if (!rec) return `${site}: No data.`;
+      const lines = [`SITE: ${site}  [${state.dataSource}]`];
+      if (rec.eval?.reasons?.length) {
+        lines.push("RULES: " + rec.eval.reasons.join(" | "));
+      }
+      if (colKey === "ltg") lines.push("LTG: " + (rec.eval?.ltgText || "No data"));
+      if (colKey === "rltg") lines.push("RLTG: " + (rec.eval?.rltgText || "No data"));
+      if (colKey === "ccfp") lines.push("CCFP: " + (rec.eval?.ccfpText || "No data"));
+      if (colKey === "llws") lines.push("LLWS: " + (rec.eval?.llwsText || "No data"));
+      if (colKey === "grids") lines.push("GRIDS: " + (rec.eval?.gridText || "No data"));
+      if (rec.rawTaf) {
+        lines.push(rec.local ? "YOUR TAF (local only):" : "TAF:");
+        lines.push(rec.rawTaf);
+      }
+      if (rec.rawMetar) {
+        lines.push("METAR:");
+        lines.push(rec.rawMetar);
+      }
+      return lines.join("\n");
+    }
+
+    const tooltipEl = document.getElementById("awipsTooltip");
+    function showTooltip(e, text) {
+      tooltipEl.textContent = text;
+      tooltipEl.style.display = "block";
+      moveTooltip(e);
+    }
+    function moveTooltip(e) {
+      const pad = 12;
+      const x = Math.min(window.innerWidth - tooltipEl.offsetWidth - 8, e.clientX + pad);
+      const y = Math.min(window.innerHeight - tooltipEl.offsetHeight - 8, e.clientY + pad);
+      tooltipEl.style.left = `${Math.max(4, x)}px`;
+      tooltipEl.style.top = `${Math.max(4, y)}px`;
+    }
+    function hideTooltip() {
+      tooltipEl.style.display = "none";
+    }
+
+    function renderMonitor() {
+      const tbody = document.getElementById("monitorBody");
+      tbody.innerHTML = "";
+
+      for (const site of state.sites) {
+        const rec = state.records[site] || { eval: evaluateTolerance(null, null) };
+        const ev = rec.eval || evaluateTolerance(null, null);
+        const tr = document.createElement("tr");
+        tr.className = "monitor-row" + (state.selectedSite === site ? " selected" : "");
+
+        const tdSite = document.createElement("td");
+        tdSite.className = "pl-1.5";
+        const siteBtn = document.createElement("button");
+        siteBtn.className = "motif-btn px-3 py-0.5 font-mono font-bold";
+        siteBtn.textContent = site;
+        siteBtn.onclick = () => openEditorForSite(site, "RTN");
+        tdSite.appendChild(siteBtn);
+        tr.appendChild(tdSite);
+
+        const tdSel = document.createElement("td");
+        tdSel.className = "text-center";
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = state.checked.has(site);
+        chk.onchange = () => {
+          if (chk.checked) state.checked.add(site);
+          else state.checked.delete(site);
+        };
+        tdSel.appendChild(chk);
+        tr.appendChild(tdSel);
+
+        const tdTimes = document.createElement("td");
+        tdTimes.className = "font-mono text-[10px] text-[#111] font-bold";
+        tdTimes.innerHTML = `<div>TAF ${rec.tafTime || "--:--"}</div><div>MTR ${rec.mtrTime || "--:--"}</div>`;
+        tr.appendChild(tdTimes);
+
+        const makeGroup = (colKey, items) => {
+          const td = document.createElement("td");
+          td.className = "text-center";
+          const grp = document.createElement("div");
+          grp.className = "seg-group";
+          for (const [label, cls] of items) {
+            const sp = document.createElement("span");
+            sp.className = `seg ${cls}`;
+            sp.textContent = label;
+            sp.onmouseenter = (e) => showTooltip(e, buildTooltipText(site, colKey));
+            sp.onmousemove = moveTooltip;
+            sp.onmouseleave = hideTooltip;
+            grp.appendChild(sp);
+          }
+          td.appendChild(grp);
+          return td;
+        };
+
+        tr.appendChild(makeGroup("metar", [
+          ["tpe", ev.tpe], ["vis", ev.vis], ["wnd", ev.wnd], ["wx", ev.wx], ["cig", ev.cig], ["cat", ev.cat]
+        ]));
+        tr.appendChild(makeGroup("persist", [
+          ["vis", ev.persistVis], ["wnd", ev.persistWnd], ["wx", ev.persistWx], ["cig", ev.persistCig], ["cat", ev.persistCat]
+        ]));
+        tr.appendChild(makeGroup("ltg", [["ts", ev.ltg]]));
+        tr.appendChild(makeGroup("rltg", [["ts", ev.rtfg]]));
+        tr.appendChild(makeGroup("ccfp", [["ts", ev.ccfp]]));
+        tr.appendChild(makeGroup("grids", [
+          ["vis", ev.gridVis], ["wnd", ev.gridWnd], ["wx", ev.gridWx], ["sky", ev.gridSky]
+        ]));
+        tr.appendChild(makeGroup("llws", [["ws", ev.llws]]));
+
+        const tdShort = document.createElement("td");
+        tdShort.className = "text-center";
+        const wrap = document.createElement("div");
+        wrap.className = "inline-flex gap-1";
+        for (const [lbl, prod] of [["Amd", "AMD"], ["Rtd", "RTD"], ["Cor", "COR"]]) {
+          const b = document.createElement("button");
+          b.className = "motif-btn px-2 py-0.5 text-[10px]";
+          b.textContent = lbl;
+          b.onclick = () => openEditorForSite(site, prod);
+          wrap.appendChild(b);
+        }
+        tdShort.appendChild(wrap);
+        tr.appendChild(tdShort);
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function refreshGuidanceForSite(site) {
+      const tab = state.editor.guidanceTab;
+      const metaEl = document.getElementById("guidanceMeta");
+      const timeEl = document.getElementById("guidanceFetchTime");
+      const boxEl = document.getElementById("guidanceBox");
+      const rec = state.records[site] || {};
+
+      if (tab === "METARS") {
+        metaEl.textContent = `Guidance source: aviationweather.gov (past 12 METARs for ${site})`;
+        timeEl.textContent = `Fetched: ${state.lastFetchUtc || "--"}`;
+        boxEl.textContent = formatMetarListLines(rec.metarHistory || []);
+        return;
+      }
+      if (tab === "ALL_METARS") {
+        metaEl.textContent = `Guidance source: aviationweather.gov (all returned METARs for ${site})`;
+        timeEl.textContent = `Fetched: ${state.lastFetchUtc || "--"}`;
+        boxEl.textContent = (rec.metarHistory || []).join("\n") || "No METARs returned.";
+        return;
+      }
+      if (tab === "GRIDS") {
+        metaEl.textContent = `Guidance source: UNLINKED / N/A (OB9.2.X grids monitor not wired)`;
+        timeEl.textContent = `Fetched: --`;
+        boxEl.textContent = `Grids guidance feed not connected in browser situational awareness mode.\nConfigured OB9.2.X grids rules: ${Object.keys(state.rulesConfig.grids || {}).join(", ")}`;
+        return;
+      }
+
+      if (tab === "RRFS_MOS") {
+        metaEl.textContent = `Guidance source: wxvol09.github.io (RRFS/REFS MOS for ${site})`;
+        boxEl.textContent = `Fetching RRFS MOS for ${site}...`;
+        const rr = await fetchRrfs(site);
+        if (state.editor.guidanceTab !== "RRFS_MOS") return;
+        timeEl.textContent = `Fetched: ${rr.fetchedUtc}`;
+        boxEl.textContent = rr.text;
+        return;
+      }
+
+      const model = tab === "GFS_LAMP" ? "LAMP" : "GFS";
+      metaEl.textContent = `Guidance source: mesonet.agron.iastate.edu (${model} for ${site})`;
+      boxEl.textContent = `Fetching ${model} guidance for ${site}...`;
+      const res = await fetchGuidance(site, model);
+      timeEl.textContent = `Fetched: ${res.fetchedUtc || "--"}`;
+      boxEl.textContent = res.text;
+    }
+
+    function openEditorForSite(site, prodType = "RTN") {
+      state.selectedSite = site;
+      state.editor.site = site;
+      state.editor.prodType = prodType;
+
+      document.getElementById("edStationLabel").textContent = site;
+      document.querySelectorAll(".radio-diamond").forEach(el => {
+        el.classList.toggle("active", el.dataset.prod === prodType);
+      });
+
+      const siteTabs = document.getElementById("editorSiteTabs");
+      siteTabs.innerHTML = "";
+      for (const s of state.sites) {
+        const b = document.createElement("button");
+        b.className = "motif-tab" + (s === site ? " active" : "");
+        b.textContent = s;
+        b.onclick = () => openEditorForSite(s, state.editor.prodType);
+        siteTabs.appendChild(b);
+      }
+
+      const gSel = document.getElementById("guidanceSiteSelect");
+      gSel.innerHTML = state.sites.map(s => `<option value="${s}" ${s === site ? "selected" : ""}>${s}</option>`).join("");
+      gSel.onchange = () => openEditorForSite(gSel.value, state.editor.prodType);
+
+      document.getElementById("editorSlate").value = editorText(site);
+      document.getElementById("edQcStatus").textContent = "";
+
+      const backdrop = document.getElementById("editorModalBackdrop");
+      backdrop.classList.remove("hidden");
+      backdrop.classList.add("flex");
+      refreshGuidanceForSite(site);
+      renderMonitor();
+    }
+
+    function closeEditorModal() {
+      const backdrop = document.getElementById("editorModalBackdrop");
+      backdrop.classList.add("hidden");
+      backdrop.classList.remove("flex");
+    }
+
+    function render() {
+      applyWriting();
+      applyLightning();
+      applyCcfp();
+      applyLlws();
+      applyGrids();
+      const badge = document.getElementById("sourceBadge");
+      badge.textContent = state.dataSource;
+      badge.className = "badge-src " + (
+        state.dataSource === "LIVE" ? "src-live"
+          : state.dataSource === "REPO" ? "src-partial"
+          : state.dataSource === "PARTIAL" ? "src-partial"
+          : state.dataSource === "ERR" ? "src-err"
+          : "src-init"
+      );
+      document.getElementById("lastFetchText").textContent = `Last fetch: ${state.lastFetchUtc || "never"}`;
+
+      const errBanner = document.getElementById("errorBanner");
+      if (state.lastErrors.length) {
+        errBanner.textContent = state.lastErrors.join("  |  ");
+        errBanner.classList.remove("hidden");
+      } else {
+        errBanner.classList.add("hidden");
+      }
+
+      renderMonitor();
+    }
+
+    function openRulesModal() {
+      document.getElementById("rulesXmlTextarea").value = state.rulesXml;
+      const rc = state.rulesConfig || {};
+      document.getElementById("rulesSummaryBox").textContent =
+        `Parsed sections: mtrs=${Object.keys(rc.mtrs || {}).length}, ltg=${Object.keys(rc.ltg || {}).length}, rltg=${Object.keys(rc.rltg || {}).length}, ccfp=${Object.keys(rc.ccfp || {}).length}, grids=${Object.keys(rc.grids || {}).length}, llws=${Object.keys(rc.llws || {}).length}`;
+      const backdrop = document.getElementById("rulesModalBackdrop");
+      backdrop.classList.remove("hidden");
+      backdrop.classList.add("flex");
+    }
+
+    function closeRulesModal() {
+      const backdrop = document.getElementById("rulesModalBackdrop");
+      backdrop.classList.add("hidden");
+      backdrop.classList.remove("flex");
+    }
+
+    // Event wiring
+    document.getElementById("btnRefreshNow").onclick = refreshAllData;
+    document.getElementById("btnRefreshTop").onclick = refreshAllData;
+    document.getElementById("btnOpenEditor").onclick = () => openEditorForSite(state.selectedSite, "RTN");
+    document.getElementById("editorModalClose").onclick = closeEditorModal;
+    document.getElementById("btnClimate").onclick = () => setStatus("Climate normals feed not linked in browser mode.");
+    document.getElementById("btnPlot").onclick = () => setStatus("Time-height plot viewer not linked in browser mode.");
+    document.getElementById("btnBackup").onclick = () => setStatus("Backup daemon status: local snapshot current.");
+    document.getElementById("btnQueue").onclick = () => setStatus(`Queue count: ${state.queued.length} draft(s).`);
+
+    document.querySelectorAll(".radio-diamond").forEach(el => {
+      el.onclick = () => {
+        state.editor.prodType = el.dataset.prod;
+        document.querySelectorAll(".radio-diamond").forEach(d => d.classList.toggle("active", d === el));
+      };
+    });
+
+    document.querySelectorAll("[data-gtab]").forEach(btn => {
+      btn.onclick = () => {
+        state.editor.guidanceTab = btn.dataset.gtab;
+        document.querySelectorAll("[data-gtab]").forEach(b => b.classList.toggle("active", b === btn));
+        refreshGuidanceForSite(state.editor.site);
+      };
+    });
+
+    document.getElementById("btnEdLoad").onclick = () => {
+      const rec = state.records[state.editor.site] || {};
+      document.getElementById("editorSlate").value = rec.liveTaf ?? rec.rawTaf ?? "";
+      keepDraft();
+      document.getElementById("edQcStatus").textContent = "Loaded latest fetched TAF.";
+    };
+    document.getElementById("btnEdClear").onclick = () => {
+      document.getElementById("editorSlate").value = "";
+      keepDraft();
+    };
+    document.getElementById("btnEdQc").onclick = () => {
+      const txt = document.getElementById("editorSlate").value.trim();
+      const issues = [];
+      if (!new RegExp(`\\b${state.editor.site}\\b`).test(txt)) issues.push(`Missing ${state.editor.site}`);
+      if (!/\b\d{6}Z\b/.test(txt)) issues.push("Missing issue group");
+      document.getElementById("edQcStatus").textContent = issues.length ? `QC: ${issues.join(", ")}` : "QC: OK";
+    };
+    document.getElementById("btnEdSave").onclick = () => {
+      const site = state.editor.site;
+      if (!state.records[site]) state.records[site] = {};
+      state.records[site].draftTaf = document.getElementById("editorSlate").value;
+      keepDraft();
+      document.getElementById("edQcStatus").textContent = "Saved local draft.";
+    };
+    document.getElementById("btnEdRestore").onclick = () => {
+      document.getElementById("editorSlate").value = editorText(state.editor.site);
+      document.getElementById("edQcStatus").textContent = "Restored draft.";
+    };
+    document.getElementById("btnEdSend").onclick = () => {
+      if (writing.on) return sendLocalTaf();
+      document.getElementById("edQcStatus").textContent = "Not sent. Turn on TAF Writing Mode in the File menu first.";
+    };
+    document.getElementById("btnApplyTool").onclick = () => {
+      const tool = document.getElementById("toolSelect").value;
+      const ta = document.getElementById("editorSlate");
+      if (tool === "FormatLines") ta.value = formatTafLines(ta.value);
+      if (tool === "StripRemarks") ta.value = ta.value.replace(/\bRMK\b.*$/gm, "").trim();
+      keepDraft();
+    };
+
+    document.getElementById("btnRulesConfig").onclick = openRulesModal;
+    document.getElementById("rulesModalClose").onclick = closeRulesModal;
+    document.getElementById("btnApplyRulesXml").onclick = () => {
+      try {
+        saveRulesXmlSetting(document.getElementById("rulesXmlTextarea").value);
+        document.getElementById("rulesStatusText").textContent = "Applied OB9.2.X XML rules & recalculated.";
+        openRulesModal();
+        setStatus("Applied OB9.2.X XML rules configuration.");
+      } catch (err) {
+        document.getElementById("rulesStatusText").textContent = `ERROR: ${err.message}`;
+      }
+    };
+    document.getElementById("btnResetRulesXml").onclick = () => {
+      saveRulesXmlSetting(DEFAULT_RULES_XML);
+      document.getElementById("rulesStatusText").textContent = "Reset to OB9.2.X defaults.";
+      openRulesModal();
+      setStatus("Reset OB9.2.X XML rules to defaults.");
+    };
+
+    const fileMenu = document.getElementById("fileMenu");
+    document.getElementById("menuFile").onclick = e => { e.stopPropagation(); fileMenu.classList.toggle("hidden"); };
+    fileMenu.onclick = e => e.stopPropagation();
+    document.addEventListener("click", () => fileMenu.classList.add("hidden"));
+    document.getElementById("editorSlate").addEventListener("input", keepDraft);
+    document.getElementById("chkWriting").onchange = e => {
+      writing.on = e.target.checked;
+      storeWriting();
+      fileMenu.classList.add("hidden");
+      render();
+      setStatus(writing.on ? "TAF Writing Mode on: sent TAFs stay on this page." : "TAF Writing Mode off: showing real TAFs.");
+    };
+    document.getElementById("fileRefresh").onclick = () => { fileMenu.classList.add("hidden"); refreshAllData(); };
+    document.getElementById("fileClearMine").onclick = () => {
+      fileMenu.classList.add("hidden");
+      if (!confirm("Delete all your sent TAFs and drafts?")) return;
+      writing.sent = {}; writing.drafts = {};
+      storeWriting();
+      render();
+    };
+    document.getElementById("menuOptions").onclick = openRulesModal;
+    document.getElementById("menuHelp").onclick = () => setStatus("AvnFPS OB8.3.1 browser emulator with OB9.2.X XML rule evaluation.");
+
+    // ===== Lightning (ltg) and LAMP lightning probability (rltg) =====
+    // Logic from Unidata awips2 LtgMonitor / RadLtgMonitor, ltg.cfg and rltg.cfg
+    const SITE_POS = { KPAH: [37.061, -88.774], KCGI: [37.225, -89.571], KEVV: [38.037, -87.532], KMVN: [38.323, -88.858], KOWB: [37.740, -87.167] };
+    const LTG_MILES = 20, LTG_AGE_MS = 15 * 60000;
+    const GLM_URL = "https://noaa-goes19.s3.amazonaws.com";
+    const glmFiles = new Map();   // key -> { t, flashes: [[lat, lon]] }
+    const lampProb = {};          // site -> [{ t, p }]
+    let glmStatus = { ok: false, note: "Lightning data loading" };
+
+    function milesBetween(a, b, c, d) {
+      const r = Math.PI / 180;
+      const h = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2;
+      return 7918 * Math.asin(Math.sqrt(h));
+    }
+
+    function glmKeyTime(key) {
+      const m = key.match(/_s(\d{4})(\d{3})(\d{2})(\d{2})(\d{2})/);
+      return m ? Date.UTC(+m[1], 0, +m[2], +m[3], +m[4], +m[5]) : NaN;
+    }
+
+    async function listGlmKeys(now) {
+      const keys = [];
+      const hours = new Set([now - LTG_AGE_MS, now].map(ms => Math.floor(ms / 3600000)));
+      for (const h of hours) {
+        const d = new Date(h * 3600000);
+        const doy = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000) + 1;
+        const prefix = `GLM-L2-LCFA/${d.getUTCFullYear()}/${String(doy).padStart(3, "0")}/${String(d.getUTCHours()).padStart(2, "0")}/`;
+        const res = await fetch(`${GLM_URL}/?list-type=2&prefix=${prefix}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        for (const m of (await res.text()).matchAll(/<Key>([^<]+\.nc)<\/Key>/g)) keys.push(m[1]);
+      }
+      return keys.filter(k => now - glmKeyTime(k) <= LTG_AGE_MS);
+    }
+
+    async function loadGlmFile(key, FS) {
+      const res = await fetch(`${GLM_URL}/${key}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const name = "glm.nc";
+      FS.writeFile(name, new Uint8Array(await res.arrayBuffer()));
+      // no await between here and unlink, so parallel downloads can share the name
+      const f = new h5wasm.File(name, "r");
+      try {
+        const lat = f.get("flash_lat").value, lon = f.get("flash_lon").value;
+        const flashes = [];
+        for (let i = 0; i < lat.length; i++) {
+          // keep only flashes in the region around these airports
+          if (lat[i] > 36 && lat[i] < 39.5 && lon[i] > -91 && lon[i] < -86) flashes.push([lat[i], lon[i]]);
+        }
+        glmFiles.set(key, { t: glmKeyTime(key), flashes });
+      } finally {
+        f.close();
+        FS.unlink(name);
+      }
+    }
+
+    let glmBusy = false;
+    async function refreshLightning() {
+      if (glmBusy) return;
+      glmBusy = true;
+      try {
+        const { FS } = await h5wasm.ready;
+        const now = Date.now();
+        const keys = await listGlmKeys(now);
+        const todo = keys.filter(k => !glmFiles.has(k));
+        for (let i = 0; i < todo.length; i += 6) {
+          await Promise.allSettled(todo.slice(i, i + 6).map(k => loadGlmFile(k, FS)));
+        }
+        for (const [k, v] of glmFiles) if (now - v.t > LTG_AGE_MS) glmFiles.delete(k);
+        const newest = Math.max(0, ...[...glmFiles.values()].map(v => v.t));
+        // 15 minutes of 20-second files is 45; require nearly all of them
+        const ok = now - newest < 5 * 60000 && glmFiles.size >= 40;
+        glmStatus = { ok, note: ok ? "" : `Lightning data incomplete or old (${glmFiles.size}/45 files)` };
+      } catch (err) {
+        glmStatus = { ok: false, note: `Lightning fetch failed: ${err.message || err}` };
+      } finally {
+        glmBusy = false;
+        render();
+      }
+    }
+
+    async function refreshLampProb() {
+      await Promise.all(state.sites.map(async site => {
+        try {
+          const res = await fetch(`https://mesonet.agron.iastate.edu/api/1/mos.json?station=${site}&model=LAV`, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const rows = (await res.json()).data || [];
+          lampProb[site] = rows.map(r => {
+            const s = String(r.ftime || "").replace(" ", "T");
+            const t = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + "Z");
+            const p = r.lp1 ?? r.LP1;
+            return { t, p: p === null || p === undefined || p === "" ? NaN : Number(p) };
+          }).filter(x => Number.isFinite(x.t) && x.p >= 0 && x.p <= 100);
+        } catch (_) {
+          delete lampProb[site];
+        }
+      }));
+      render();
+    }
+
+    // Thunder in the TAF: prevailing, VCTS, TEMPO or PROB valid at that time
+    const tafHasTs = (rawTaf, atMs) => tafHas(rawTaf, atMs, /(^|\s)[-+]?(VC)?TS/);
+    // true if the prevailing group, or an active TEMPO/PROB, matches at that time
+    function tafHas(rawTaf, atMs, re) {
+      const ts = x => re.test(x);
+      if (ts(prevailingTaf(rawTaf, atMs).text)) return true;
+      return rawTaf.split(/\s+(?=FM\d{6}|TEMPO\b|BECMG\b|PROB\d{2}\b)/).some(p => {
+        const m = p.match(/^(?:TEMPO|PROB\d{2}(?:\s+TEMPO)?)\s+(\d{2})(\d{2})\/(\d{2})(\d{2})/);
+        return !!m && tafTimeMs(+m[1], +m[2], 0, atMs) <= atMs && tafTimeMs(+m[3], +m[4], 0, atMs) > atMs && ts(p);
+      });
+    }
+
+    // ===== CCFP column (now the TCF), text products from IEM =====
+    // Rules from Unidata awips2 CCFPMonitor and ccfp.cfg
+    const CCFP_PILS = ["CFP01", "CFP02", "CFP03", "CFP04"];
+    let ccfpProducts = [], ccfpFailed = false;
+
+    function parseCcfp(text) {
+      const m = text.match(/CCFP (\d{8}_\d{4}) (\d{8}_\d{4})/);
+      if (!m) return null;
+      const time = x => Date.UTC(+x.slice(0, 4), x.slice(4, 6) - 1, +x.slice(6, 8), +x.slice(9, 11), +x.slice(11, 13));
+      const areas = [...text.matchAll(/^AREA ([\d ]+)/gm)].map(a => {
+        const n = a[1].trim().split(/\s+/).map(Number);   // cvrg conf growth tops speed dir count lat lon...
+        const pts = [];
+        for (let i = 0; i < n[6]; i++) pts.push([n[7 + 2 * i] / 10, -n[8 + 2 * i] / 10]);
+        return { cvrg: n[0], conf: n[1], pts };
+      });
+      return { issued: time(m[1]), valid: time(m[2]), areas };
+    }
+
+    function insideArea([lat, lon], pts) {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [a, b] = pts[i], [c, d] = pts[j];
+        if ((a > lat) !== (c > lat) && lon < b + (d - b) * (lat - a) / (c - a)) inside = !inside;
+      }
+      return inside;
+    }
+
+    async function refreshCcfp() {
+      let failed = false;
+      const found = await Promise.all(CCFP_PILS.map(async pil => {
+        try {
+          return parseCcfp(await fetchText(`https://mesonet.agron.iastate.edu/cgi-bin/afos/retrieve.py?pil=${pil}&limit=1&fmt=text`));
+        } catch (_) { failed = true; return null; }
+      }));
+      ccfpProducts = found.filter(Boolean);
+      ccfpFailed = failed;
+      render();
+    }
+
+    function applyCcfp() {
+      const now = Date.now(), hm = t => new Date(t).toISOString().slice(11, 16).replace(":", "") + "Z";
+      // ignore old bulletins (IEM still holds some from years ago)
+      const current = ccfpProducts.filter(x => now - x.issued < 10 * 3600000 && x.valid > now - 1800000)
+        .sort((a, b) => a.valid - b.valid);
+      for (const site of state.sites) {
+        const rec = state.records[site];
+        if (!rec || !rec.eval) continue;
+        const ev = rec.eval, taf = rec.rawTaf || "", pos = SITE_POS[site];
+        ev.ccfp = "c-na";
+        ev.ccfpText = "Missing ccfp forecast";
+        const span = taf.match(/\b(\d{2})(\d{2})\/(\d{2})(\d{2})\b/);
+        if (!pos || !span || !current.length) continue;
+        const from = tafTimeMs(+span[1], +span[2], 0, now), to = tafTimeMs(+span[3], +span[4], 0, now);
+        let level = 0;
+        const notes = [], checked = [];
+        for (const f of current) {
+          if (f.valid < from || f.valid >= to) continue;
+          checked.push(hm(f.valid));
+          for (const a of f.areas.filter(a => insideArea(pos, a.pts))) {
+            const needTs = a.conf === 1 || a.cvrg === 1;
+            const has = tafHas(taf, f.valid, needTs ? /(^|\s)[-+]?(VC)?TS/ : /(^|\s)([-+]?(VC)?TS|(BKN|OVC|SCT|FEW)\d{3}CB)/);
+            const cover = { 1: "75-100%", 2: "50-74%", 3: "25-49%" }[a.cvrg] || "?";
+            notes.push(`${hm(f.valid)}: storm area, coverage ${cover}; ${needTs ? "TS" : "CB"} ${has ? "is" : "is NOT"} in TAF`);
+            if (!has) level = Math.max(level, needTs ? 2 : 1);
+          }
+        }
+        if (!checked.length || (ccfpFailed && !level)) continue;
+        ev.ccfp = ["c-ok", "c-out", "c-bad"][level];
+        ev.ccfpText = `${notes.join(" | ") || "No convection over site"} (checked valid ${checked.join(", ")})`;
+      }
+    }
+
+    // ===== Low-level wind shear (llws) from radar VAD wind profiles =====
+    // Method from Unidata awips2 LLWSThread / LLWSMonitor and llws.cfg
+    const WS_RADAR = { KPAH: "PAH", KCGI: "PAH", KMVN: "PAH", KEVV: "VWX", KOWB: "VWX" };
+    const NVW_URL = "https://unidata-nexrad-level3.s3.amazonaws.com";
+    const WS_MAX_AGE = 90 * 60000;
+    const vwp = {};   // radar -> { t, elevM, levels: [{ h (m above radar), u, v (m/s) }] } or { error }
+
+    function parseNvw(buf) {
+      const d = new DataView(buf);
+      let elevM = null;
+      // radar height (ft) sits in the product description block of message 48
+      for (let o = 0; o + 30 < d.byteLength && o < 200; o++) {
+        if (d.getInt16(o) === 48 && d.getInt16(o + 18) === -1) { elevM = d.getInt16(o + 28) * 0.3048; break; }
+      }
+      const text = new TextDecoder("latin1").decode(buf);
+      // table rows: ALT(100 ft MSL)  U  V  W  DIR  SPD(kt)
+      const row = /\s(\d{3})\s+(-?\d+\.\d)\s+(-?\d+\.\d)\s+(?:-?\d+\.\d|NA)\s+\d{3}\s+\d{3}\s/g;
+      const levels = [...text.matchAll(row)].map(m => ({ h: +m[1] * 30.48 - elevM, u: +m[2], v: +m[3] }))
+        .sort((a, b) => a.h - b.h);
+      return elevM === null ? null : { elevM, levels };
+    }
+
+    async function latestVwp(radar) {
+      let key = null;
+      for (let back = 0; back < 2 && !key; back++) {
+        const t = new Date(Date.now() - back * 3600000).toISOString();
+        const prefix = `${radar}_NVW_${t.slice(0, 13).replace(/[-T]/g, "_")}`;
+        const xml = await fetchText(`${NVW_URL}/?list-type=2&prefix=${prefix}`);
+        key = [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map(m => m[1]).sort().pop();
+      }
+      if (!key) throw new Error("no recent wind profile");
+      const res = await fetch(`${NVW_URL}/${key}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const parsed = parseNvw(await res.arrayBuffer());
+      const k = key.split("_").slice(2).map(Number);
+      if (!parsed || !parsed.levels.length) throw new Error("no winds in profile");
+      return { ...parsed, t: Date.UTC(k[0], k[1] - 1, k[2], k[3], k[4], k[5]) };
+    }
+
+    async function refreshVwp() {
+      await Promise.all([...new Set(Object.values(WS_RADAR))].map(async radar => {
+        try { vwp[radar] = await latestVwp(radar); }
+        catch (err) { vwp[radar] = { error: String(err.message || err) }; }
+      }));
+      render();
+    }
+
+    // strongest vector shear (1/s) between the surface wind and 2000 ft, over layers of 200 ft or more
+    function maxShear(sfc, levels) {
+      const all = [{ h: 10, ...sfc }];
+      for (const l of levels) { if (l.h > 10) all.push(l); if (l.h > 625) break; }
+      let best = { s: 0, top: null };
+      for (let i = 0; i < all.length; i++) {
+        const b = all.slice(i + 1).find(x => x.h - all[i].h >= 60.9);
+        if (!b) continue;
+        const s = Math.hypot(b.u - all[i].u, b.v - all[i].v) / (b.h - all[i].h);
+        if (s > best.s) best = { s, top: b };
+      }
+      return best;
+    }
+
+    function applyLlws() {
+      const now = Date.now();
+      for (const site of state.sites) {
+        const rec = state.records[site];
+        if (!rec || !rec.eval) continue;
+        const ev = rec.eval, taf = rec.rawTaf || "", radar = WS_RADAR[site], p = vwp[radar];
+        ev.llws = "c-na";
+        ev.llwsText = p?.error ? `K${radar} wind profile: ${p.error}` : "Wind profile loading";
+        const w = String(rec.rawMetar || "").match(/\s(\d{3}|VRB)(\d{2,3})(?:G\d{2,3})?KT\b/);
+        if (!taf || !p || p.error) continue;
+        if (now - p.t > WS_MAX_AGE) { ev.llwsText = `K${radar} wind profile is out of date`; continue; }
+        if (!w) { ev.llwsText = "No current surface wind"; continue; }
+        // variable winds count as calm, as in AvnFPS
+        const dir = w[1] === "VRB" ? 0 : +w[1] * Math.PI / 180, spd = w[1] === "VRB" ? 0 : +w[2] * 0.514;
+        const { s, top } = maxShear({ u: -spd * Math.sin(dir), v: -spd * Math.cos(dir) }, p.levels);
+        if (!top) continue;
+        const hasWs = tafHas(taf, now, /(^|\s)WS\d{3}\/\d{5,6}KT/);
+        const deg = (Math.round((270 - Math.atan2(top.v, top.u) * 180 / Math.PI) / 10) * 10 + 360) % 360 || 360;
+        const group = `WS${String(Math.round(top.h * 3.281 / 100)).padStart(3, "0")}/${String(deg).padStart(3, "0")}${String(Math.round(Math.hypot(top.u, top.v) * 1.944)).padStart(2, "0")}KT`;
+        ev.llws = hasWs || s < 0.12 ? "c-ok" : s >= 0.17 ? "c-bad" : "c-warn";
+        ev.llwsText = `Max shear ${s.toFixed(2)} 1/s (${group}) from K${radar} radar at ${new Date(p.t).toISOString().slice(11, 16)}Z; WS ${hasWs ? "is" : "is not"} in TAF.`;
+      }
+    }
+
+    // ===== Grids: TAF vs the published NWS forecast grids (api.weather.gov) =====
+    // Rules from Unidata awips2 GridMonitor and grids.cfg
+    const GRID_HOURS = 6, gridData = {};   // site -> { updated, p } or { error }
+
+    async function refreshGrids() {
+      await Promise.all(state.sites.map(async site => {
+        try {
+          const pos = SITE_POS[site];
+          const point = JSON.parse(await fetchText(`https://api.weather.gov/points/${pos[0]},${pos[1]}`));
+          const p = JSON.parse(await fetchText(point.properties.forecastGridData)).properties;
+          gridData[site] = { updated: Date.parse(p.updateTime), p };
+        } catch (err) {
+          gridData[site] = { error: String(err.message || err) };
+        }
+      }));
+      render();
+    }
+
+    // value of one grid element at a time; validTime looks like 2026-12-29T00:00:00+00:00/P1DT3H
+    function gridAt(series, t) {
+      for (const v of series?.values || []) {
+        const [start, dur] = v.validTime.split("/");
+        const m = dur.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?)?/);
+        const from = Date.parse(start), to = from + ((+m[1] || 0) * 24 + (+m[2] || 0)) * 3600000;
+        if (t >= from && t < to) return v.value;
+      }
+      return null;
+    }
+
+    // prevailing group plus any TEMPO/PROB active at that time
+    function tafGroups(rawTaf, atMs) {
+      const extra = rawTaf.split(/\s+(?=FM\d{6}|TEMPO\b|BECMG\b|PROB\d{2}\b)/).filter(p => {
+        const m = p.match(/^(?:TEMPO|PROB\d{2}(?:\s+TEMPO)?)\s+(\d{2})(\d{2})\/(\d{2})(\d{2})/);
+        return !!m && tafTimeMs(+m[1], +m[2], 0, atMs) <= atMs && tafTimeMs(+m[3], +m[4], 0, atMs) > atMs;
+      });
+      return [prevailingTaf(rawTaf, atMs).text, ...extra].map(text => {
+        const w = text.match(/(?:^|\s)(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT\b/);
+        const covers = [...text.matchAll(/\b(SKC|FEW|SCT|BKN|OVC|VV)(?=\d{3}|\b)/g)]
+          .map(m => ({ SKC: 0, FEW: 1, SCT: 2, BKN: 3, OVC: 4, VV: 4 })[m[1]]);
+        return { wind: w ? { dir: w[1] === "VRB" ? null : +w[1], spd: +w[2], gst: w[3] ? +w[3] : +w[2] } : null,
+          vis: parseVis(text), cover: covers.length ? Math.max(...covers) : null };
+      });
+    }
+
+    function compareGrids(site, rawTaf, p, now) {
+      const hm = t => new Date(t).toISOString().slice(11, 13) + "Z";
+      const out = { gridVis: null, gridWnd: null, gridWx: null, gridSky: null };   // null = nothing compared
+      const note = (key, cls, text) => {
+        if (out[key]?.cls !== "c-ok" && out[key]) return;   // keep the first hour that mismatches
+        out[key] = { cls, text };
+      };
+      const limits = [...new Set((CAC[site] || CAC.KPAH).map(x => x[1]))];
+      const cat = v => limits.filter(x => v < x).length;
+      const span = rawTaf.match(/\b(\d{2})(\d{2})\/(\d{2})(\d{2})\b/);
+      if (!span) return out;
+      const from = tafTimeMs(+span[1], +span[2], 0, now), to = tafTimeMs(+span[3], +span[4], 0, now);
+      const first = Math.floor(now / 3600000) * 3600000;
+      for (let i = 0; i < GRID_HOURS; i++) {
+        const t = first + i * 3600000;
+        if (t < from || t >= to) continue;
+        const taf = tafGroups(rawTaf, t);
+        const range = key => { const a = taf.map(g => g[key]).filter(x => x !== null); return a.length ? [Math.min(...a), Math.max(...a)] : null; };
+
+        // wind: api values are km/h
+        const winds = taf.map(g => g.wind).filter(Boolean);
+        const dir = gridAt(p.windDirection, t), kmh = gridAt(p.windSpeed, t), gkmh = gridAt(p.windGust, t);
+        if (winds.length && dir !== null && kmh !== null) {
+          const spd = Math.round(kmh / 1.852), gst = gkmh === null ? spd : Math.round(gkmh / 1.852);
+          const ff = gst >= spd + 10 ? gst : spd;
+          const lo = Math.min(...winds.map(w => w.spd)), hi = Math.max(...winds.map(w => w.gst));
+          const turns = winds.filter(w => w.dir !== null).map(w => Math.abs(((w.dir - dir + 540) % 360) - 180));
+          const dd = !winds.some(w => w.dir === null) && turns.length && Math.min(...turns) >= 30 && (spd >= 12 || hi >= 12);
+          const df = (lo - ff >= 10 && lo >= 12) || (ff - hi >= 10 && ff >= 12);
+          const txt = `${hm(t)}: grids ${String(Math.round(dir / 10) * 10).padStart(3, "0")} at ${spd}${gst >= spd + 10 ? "G" + gst : ""} kt`;
+          note("gridWnd", dd || df ? "c-warn" : "c-ok", `${txt}${dd ? ", direction differs" : ""}${df ? ", speed differs" : ""}`);
+        }
+
+        const vr = range("vis"), m = gridAt(p.visibility, t);
+        if (vr && m !== null) {
+          const sm = Math.round(Math.min(m / 1609.34, 6.5) * 4) / 4;
+          const bad = cat(sm) > cat(vr[0]) || cat(sm) < cat(vr[1]);
+          note("gridVis", bad ? "c-warn" : "c-ok", `${hm(t)}: grids ${sm >= 6.5 ? "P6" : sm}SM${bad ? ", different category from TAF" : ""}`);
+        }
+
+        const cr = range("cover"), pct = gridAt(p.skyCover, t);
+        if (cr && pct !== null) {
+          const c = pct <= 5 ? 0 : pct <= 25 ? 1 : pct <= 50 ? 2 : pct <= 87 ? 3 : 4;
+          const bad = c < cr[0] || c > cr[1];
+          note("gridSky", bad ? "c-warn" : "c-ok", `${hm(t)}: grids ${["SKC", "FEW", "SCT", "BKN", "OVC"][c]} (${pct}%)${bad ? ", TAF differs" : ""}`);
+        }
+
+        const wx = gridAt(p.weather, t);
+        if (wx !== null) {
+          // slight chance / isolated do not count
+          const has = names => wx.some(x => names.includes(x.weather) && !["slight_chance", "isolated", "few"].includes(x.coverage));
+          for (const [label, names, re] of [["TS", ["thunderstorms"], /(^|\s)[-+]?(VC)?TS/],
+              ["Freezing precip", ["freezing_rain", "freezing_drizzle", "sleet"], /(FZRA|FZDZ|PL)/]]) {
+            const g = has(names), f = tafHas(rawTaf, t, re);
+            const cls = g && !f ? "c-out" : f && !g ? "c-warn" : "c-ok";
+            if (cls !== "c-ok" && out.gridWx?.cls === "c-warn" && cls === "c-out") out.gridWx = null;   // the worse one wins
+            note("gridWx", cls, cls === "c-ok" ? `${hm(t)}: TS / freezing precip agree` : `${hm(t)}: ${label} in ${g ? "grids, not TAF" : "TAF, not grids"}`);
+          }
+        }
+      }
+      return out;
+    }
+
+    function applyGrids() {
+      const now = Date.now();
+      for (const site of state.sites) {
+        const rec = state.records[site];
+        if (!rec || !rec.eval) continue;
+        const ev = rec.eval, g = gridData[site];
+        ev.gridVis = ev.gridWnd = ev.gridWx = ev.gridSky = "c-na";
+        ev.gridText = g?.error ? `Grid fetch failed: ${g.error}` : "Grids loading";
+        if (!g || g.error || !rec.rawTaf) continue;
+        if (!(now - g.updated < 18 * 3600000)) { ev.gridText = "Grids are out of date"; continue; }
+        const out = compareGrids(site, rec.rawTaf, g.p, now);
+        const lines = [`Published ${new Date(g.updated).toISOString().slice(11, 16)}Z; next ${GRID_HOURS} h compared`];
+        for (const [key, label] of [["gridVis", "vis"], ["gridWnd", "wnd"], ["gridWx", "wx"], ["gridSky", "sky"]]) {
+          if (out[key]) ev[key] = out[key].cls;
+          lines.push(`${label}: ${!out[key] ? "nothing to compare" : out[key].cls === "c-ok" ? "agrees" : out[key].text}`);
+        }
+        ev.gridText = lines.join(" | ");
+      }
+    }
+
+    function applyLightning() {
+      const now = Date.now();
+      for (const site of state.sites) {
+        const rec = state.records[site];
+        if (!rec || !rec.eval) continue;
+        const taf = rec.rawTaf || "";
+        const ev = rec.eval;
+
+        // ltg: strikes within 20 miles in the last 15 minutes vs TS in TAF now
+        ev.ltg = "c-na";
+        ev.ltgText = glmStatus.note || "No TAF";
+        const pos = SITE_POS[site];
+        let n = 0;
+        for (const f of glmFiles.values()) {
+          if (now - f.t > LTG_AGE_MS) continue;
+          for (const [la, lo] of f.flashes) if (pos && milesBetween(pos[0], pos[1], la, lo) <= LTG_MILES) n++;
+        }
+        if (pos && taf && (glmStatus.ok || n > 0)) {
+          const ts = tafHasTs(taf, now);
+          ev.ltg = ts || n === 0 ? "c-ok" : n >= 10 ? "c-bad" : "c-warn";
+          ev.ltgText = `${n} GOES flash(es) within ${LTG_MILES} mi in 15 min; TS ${ts ? "is" : "is not"} in TAF. ${glmStatus.note}`;
+        }
+
+        // rltg: highest LAMP 1-h lightning probability over the next 3 hours
+        ev.rtfg = "c-na";
+        ev.rltgText = "Missing lightning forecast";
+        const rows = (lampProb[site] || []).filter(x => x.t > now && x.t <= now + 3 * 3600000);
+        if (taf && rows.length && Math.max(...rows.map(x => x.t)) >= now + 3600000) {
+          const prob = Math.max(...rows.map(x => x.p));
+          const end = Math.max(...rows.map(x => x.t));
+          const hours = [];
+          for (let t = now; t < end; t += 3600000) hours.push(tafHasTs(taf, t));
+          // as in AvnFPS, alert only if the mismatch holds for every hour checked
+          ev.rtfg = prob >= 40 && hours.every(h => !h) ? "c-bad" : prob < 20 && hours.every(h => h) ? "c-warn" : "c-ok";
+          ev.rltgText = `LAMP lightning probability ${prob}% (next 3 h); TS ${hours.some(h => h) ? "is" : "is not"} in TAF.`;
+        }
+      }
+    }
+    loadRulesXmlSetting();
+    render();
+    refreshAllData();
+    setInterval(refreshAllData, 5 * 60 * 1000); // reload data every 5 minutes
+    refreshLightning();
+    setInterval(refreshLightning, 60 * 1000);
+    refreshLampProb();
+    setInterval(refreshLampProb, 15 * 60 * 1000);
+    refreshCcfp();
+    setInterval(refreshCcfp, 15 * 60 * 1000);
+    refreshVwp();
+    setInterval(refreshVwp, 5 * 60 * 1000);
+    refreshGrids();
+    setInterval(refreshGrids, 15 * 60 * 1000);
+  </script>
+</body>
+</html>
