@@ -822,12 +822,13 @@
         reasons.push("TS or freezing precip in TAF, not observed");
       }
 
-      // Fuel alternate: flag only when one side is below limits and the other is not
+      // Fuel alternate: green if the METAR's side of the limits matches the prevailing group or an active TEMPO
       const low = (v, c) => (v !== null && v < LIMITS.fuelVis) || (c !== null && c < LIMITS.fuelCig);
       const obsLow = low(pm.vis, pm.ceiling);
-      const fcstLow = low(ap.vis, ap.ceiling) || (!!ap.tempo && low(ap.tempo.vis, ap.tempo.ceiling));
+      const sides = [low(ap.vis, ap.ceiling)];
+      if (ap.tempo) sides.push(low(ap.tempo.vis ?? ap.vis, ap.tempo.ceiling ?? ap.ceiling));
       let fuelCls = "c-ok";
-      if (obsLow !== fcstLow) {
+      if (!sides.includes(obsLow)) {
         fuelCls = "c-warn";
         reasons.push(`Fuel alternate: only the ${obsLow ? "METAR" : "TAF"} is below limits`);
       }
